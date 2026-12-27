@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    // Users can read their own profile. Only an existing admin can change roles.
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == "student";
+      allow update, delete: if isAdmin();
+    }
+
+    // All management records are admin-only. Never use open/test-mode rules in production.
+    match /{collectionName}/{document=**} {
+      allow read, create, update, delete: if isAdmin()
+        && collectionName in [
+          "students", "faculty", "attendance", "fees",
+          "departments", "exams", "timetable", "notices"
+        ];
+    }
+  }
+}
